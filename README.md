@@ -63,7 +63,8 @@ a recommender, a vendor or anyone else.
    the timeline gets a dated line. Keep going through interview, awarded, declined or withdrawn.
 6. **Open the board** writes `Fellowships/Board.md`: what is due in the next 30 days, whose letters
    are due in the next 14 days, then a table per status with days left, letters received and
-   materials ready. Re-running it rewrites only that note.
+   materials ready. Re-running it rewrites only that note. A `Board.md` in that folder that the
+   plugin did not write (no `source: board` in its properties) is never replaced; rename or move it.
 
 ### Commands
 
@@ -144,7 +145,9 @@ source: fellowship
 `## Materials` is rewritten by *Check materials*, `## Eligibility screen` by *Screen
 eligibility*, and the Letters table's "asked on" cells by *Draft letter requests*. Everything else
 in the note is yours; the plugin edits only the frontmatter key it changes and the section it
-owns.
+owns. A section runs from its `## ` heading to the next `## ` or `# ` heading, so text you type
+directly under `## Materials` or `## Eligibility screen` is replaced on the next run; put your own
+text under `## Notes` or a heading of your own.
 
 ### How it works
 
@@ -205,7 +208,9 @@ with UIDs derived from the note path, so re-exports update rather than duplicate
 
 - **Fellowships folder** (default `Fellowships`), **Materials folder** (`Fellowships/Materials`),
   **Letters folder** (`Fellowships/Letters`), **Profile note** (`Profile.md`).
-- **Export deadlines as a calendar file** and its path (default `Fellowships/deadlines.ics`).
+- **Export deadlines as a calendar file** and its path (default `Fellowships/deadlines.ics`). The
+  file at that path is replaced on every board refresh; `.ics` is added when the path does not end
+  with it, so the export never replaces a note.
 - **Ollama URL**, **Chat model**, **Context window**.
 
 ## Privacy and network use

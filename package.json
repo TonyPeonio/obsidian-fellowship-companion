@@ -1,6 +1,6 @@
 {
   "name": "fellowship-companion",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Track grants, fellowships and scholarships as notes: paste a call, get a structured note with deadlines, eligibility, materials and letters; a board with what is due; letter-request drafts and an eligibility screen with a local model.",
   "main": "main.js",
   "private": true,
