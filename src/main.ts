@@ -2,15 +2,15 @@ import { Notice, Plugin, TFile, normalizePath, requestUrl } from "obsidian";
 import { BOARD_FILE, loadFellowships, renderBoard } from "./core/board";
 import { emptyModelCall, extractionSystemPrompt, extractionUserMessage, mergeCall, parseJsonReply, validateModelCall, type ModelCall } from "./core/call";
 import { today } from "./core/dates";
-import { groundedCriteria, mergeScreening, parseProfile, parseScreening, renderScreening, screeningSystemPrompt, screeningUserMessage } from "./core/eligibility";
+import { groundedCriteria, mergeScreening, parseProfile, parseScreening, renderScreening, screeningOwnLine, screeningSystemPrompt, screeningUserMessage } from "./core/eligibility";
 import { extractCall, splitSentences } from "./core/extract";
 import { parseFrontmatter } from "./core/frontmatter";
 import { renderIcs } from "./core/ics";
 import { guidanceSystemPrompt, guidanceUserMessage, letterFileName, lettersGuidance, parseGuidance, renderLetterRequest } from "./core/letters";
-import { materialCategory, matchMaterials, renderMaterialsSection } from "./core/materials";
+import { materialCategory, matchMaterials, materialsOwnLine, renderMaterialsSection } from "./core/materials";
 import { fellowshipFileName, namedLetters, parseFellowshipNote, renderFellowshipNote, setLetterDate, type FellowshipNote } from "./core/note";
 import { OllamaClient, explainOllamaError } from "./core/ollama";
-import { appendToSection, listItems, sectionBody, upsertSection } from "./core/sections";
+import { appendToSection, listItems, mergeSection, sectionBody } from "./core/sections";
 import { applyStatus, timelineLine } from "./core/status";
 import { filesInFolder, writeNote } from "./core/vault";
 import { CallModal } from "./call-modal";
@@ -165,7 +165,9 @@ export default class FellowshipCompanionPlugin extends Plugin {
 			new Notice(`Could not read ${file.path}: ${(err as Error).message}`, 8000);
 			return;
 		}
-		const required = note.materials.length ? note.materials : listItems(sectionBody(content, "Materials")).map((i) => i.replace(/\s+—.*$/, ""));
+		// Without a materials property the section's own bullets are the list: unindented ones only (an
+		// indented bullet is a note under an item), each name once.
+		const required = note.materials.length ? note.materials : Array.from(new Set(listItems(sectionBody(content, "Materials"), true).map((i) => i.replace(/\s+—.*$/, ""))));
 		const folder = normalizePath(this.settings.materialsFolder);
 		const files = filesInFolder(this.vault, folder);
 		const matches = matchMaterials(required, files);
@@ -176,7 +178,8 @@ export default class FellowshipCompanionPlugin extends Plugin {
 		const ready = matches.filter((m) => (m.category === "letters" ? total > 0 && letters.received >= total : m.files.length > 0)).length;
 		const date = today();
 		try {
-			await this.app.vault.process(file, (c) => appendToSection(upsertSection(c, "Materials", section), "Timeline", timelineLine(date, `materials checked: ${ready} of ${matches.length} ready`)));
+			// Lines the user typed under ## Materials are kept; only the lines this command wrote are replaced.
+			await this.app.vault.process(file, (c) => appendToSection(mergeSection(c, "Materials", section, materialsOwnLine(required)), "Timeline", timelineLine(date, `materials checked: ${ready} of ${matches.length} ready`)));
 			const missing = matches.filter((m) => m.category !== "letters" && m.files.length === 0).map((m) => m.material);
 			new Notice(required.length === 0 ? "No required materials listed in this note's properties." : `${ready} of ${matches.length} materials ready${missing.length ? `; missing: ${missing.join(", ")}` : ""}.${files.length === 0 ? ` Nothing found in ${folder}.` : ""}`, 8000);
 		} catch (err) {
@@ -274,7 +277,8 @@ export default class FellowshipCompanionPlugin extends Plugin {
 		const date = today();
 		const section = renderScreening(results, { today: date, profilePath, model: modelName, dropped });
 		try {
-			await this.app.vault.process(file, (c) => appendToSection(upsertSection(c, "Eligibility screen", section), "Timeline", timelineLine(date, "eligibility screened")));
+			// Lines the user typed under ## Eligibility screen are kept; only the lines this command wrote are replaced.
+			await this.app.vault.process(file, (c) => appendToSection(mergeSection(c, "Eligibility screen", section, screeningOwnLine), "Timeline", timelineLine(date, "eligibility screened")));
 			const n = (v: string) => results.filter((r) => r.verdict === v).length;
 			new Notice(`Eligibility screen: ${n("likely eligible")} likely eligible, ${n("check")} to check, ${n("not eligible")} not eligible${dropped ? `; ${dropped} criteria skipped (not in the call text)` : ""}.`, 8000);
 		} catch (err) {

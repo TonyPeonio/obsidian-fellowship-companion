@@ -145,9 +145,13 @@ source: fellowship
 `## Materials` is rewritten by *Check materials*, `## Eligibility screen` by *Screen
 eligibility*, and the Letters table's "asked on" cells by *Draft letter requests*. Everything else
 in the note is yours; the plugin edits only the frontmatter key it changes and the section it
-owns. A section runs from its `## ` heading to the next `## ` or `# ` heading, so text you type
-directly under `## Materials` or `## Eligibility screen` is replaced on the next run; put your own
-text under `## Notes` or a heading of your own.
+owns. A section runs from its `## ` heading to the next `## ` or `# ` heading. Inside `## Materials`
+and `## Eligibility screen` only the lines the command wrote are replaced: a line you add there (a
+note indented under an item, a bullet or a paragraph of your own) is kept and stays below the item
+it followed, or moves to the end of the section when that item is no longer listed. A line the
+command wrote is written afresh on every run, so a change made inside such a line does not last;
+words added at the end of one are kept as a line of yours next to the fresh one. An indented bullet
+under `## Materials` is a note, not a material: the board does not count it.
 
 ### How it works
 
@@ -177,8 +181,8 @@ appended only when they say something new (a second "CV" under another name is d
 
 **Materials check.** Every file under the Materials folder (recursively, any extension) is
 classified by its name with the same keyword rules as the required materials; a required item is
-ticked when a file of its kind exists, or, for an unknown kind such as "Writing sample", when every
-significant word of the item appears in a file name. Letters are ticked when every expected letter
+ready when a file of its kind exists, or, for an unknown kind such as "Writing sample", when every
+significant word of the item appears in a file name. Letters are ready when every expected letter
 has a "received on" date. Deterministic, no model.
 
 **Letter requests.** What letters should address is taken from the sentences of the call that
@@ -198,7 +202,7 @@ assesses the remaining criteria by index, never by quoting them; rule verdicts o
 
 **Board.** Reads every fellowship note under the Fellowships folder. Letters expected = named
 rows, or the count in the materials list; letters received = rows with a "received on" date.
-Materials ready = ticked items under `## Materials`. Due = considering or preparing, deadline
+Materials ready = items under `## Materials` that link to a file (or report every letter received). Due = considering or preparing, deadline
 within 30 days; letters due = considering or preparing, letters outstanding, letters deadline (or
 the application deadline when the call states none) within 14 days. The `.ics` export (optional)
 writes an all-day event per upcoming application deadline and per outstanding letters deadline

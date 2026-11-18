@@ -67,6 +67,79 @@ export function upsertSection(content: string, heading: string, body: string): s
 	return [...before, ...block, ...after].join("\n");
 }
 
+/**
+ * Tells a line the plugin wrote from a line the user typed: the key of the item the line reports
+ * on (a material, a criterion) when it has the exact shape of a generated line, undefined otherwise.
+ */
+export type OwnLine = (line: string) => string | undefined;
+
+const TOP = "\u0000top";
+
+function isBlank(line: string): boolean {
+	return line.trim() === "";
+}
+
+/**
+ * The new body of a section the plugin rewrites: the `generated` lines, plus every line of
+ * `oldBody` that `own` does not recognise as generated. Such a line was typed by the user and is
+ * never dropped: it stays below the generated line it followed (matched by key), lines typed above
+ * the first generated line stay at the top, and lines whose item is no longer listed go to the
+ * end. Old generated lines are replaced. Merging the result again gives the same lines.
+ */
+export function mergeSectionLines(oldBody: string[], generated: string[], own: OwnLine): string[] {
+	const groups = new Map<string, { lines: string[]; gap: boolean }>();
+	let anchor = TOP;
+	for (const line of oldBody) {
+		const key = isBlank(line) ? undefined : own(line);
+		if (key !== undefined) {
+			anchor = key;
+			continue;
+		}
+		let g = groups.get(anchor);
+		if (!g) groups.set(anchor, (g = { lines: [], gap: false }));
+		g.lines.push(line);
+	}
+	for (const [key, g] of groups) {
+		// A blank line the user left after their text is put back once; blank lines alone are not text.
+		g.gap = g.lines.length > 0 && isBlank(g.lines[g.lines.length - 1]);
+		while (g.lines.length && isBlank(g.lines[g.lines.length - 1])) g.lines.pop();
+		if (key === TOP) while (g.lines.length && isBlank(g.lines[0])) g.lines.shift();
+		if (g.lines.length === 0) groups.delete(key);
+	}
+	const out: string[] = [];
+	const top = groups.get(TOP);
+	if (top) {
+		out.push(...top.lines, "");
+		groups.delete(TOP);
+	}
+	generated.forEach((line, i) => {
+		out.push(line);
+		const key = isBlank(line) ? undefined : own(line);
+		const g = key === undefined ? undefined : groups.get(key);
+		if (!g || key === undefined) return;
+		out.push(...g.lines);
+		if (g.gap && i + 1 < generated.length && !isBlank(generated[i + 1])) out.push("");
+		groups.delete(key);
+	});
+	for (const g of groups.values()) {
+		while (g.lines.length && isBlank(g.lines[0])) g.lines.shift();
+		out.push("", ...g.lines);
+	}
+	return out;
+}
+
+/**
+ * Like `upsertSection`, for a section the plugin rewrites on every run: the generated lines are
+ * replaced by `body`, and lines the user typed inside the section are kept (see `mergeSectionLines`).
+ */
+export function mergeSection(content: string, heading: string, body: string, own: OwnLine): string {
+	const lines = splitLines(content);
+	const s = findSections(lines).find((x) => x.heading.toLowerCase() === heading.toLowerCase());
+	if (!s) return upsertSection(content, heading, body);
+	const merged = mergeSectionLines(lines.slice(s.start + 1, s.end), body.trim().split("\n"), own);
+	return [...lines.slice(0, s.start), `## ${heading}`, "", ...merged, "", ...lines.slice(s.end)].join("\n");
+}
+
 /** Appends `line` to the end of `## heading`'s list (creating the section at the end when missing). */
 export function appendToSection(content: string, heading: string, line: string): string {
 	const lines = splitLines(content);
@@ -79,13 +152,16 @@ export function appendToSection(content: string, heading: string, line: string):
 	return lines.join("\n");
 }
 
-/** `- item` / `* item` / `1. item` lines of a section body, with the marker removed. */
-export function listItems(body: string | null): string[] {
+/**
+ * `- item` / `* item` / `1. item` lines of a section body, with the marker removed. With
+ * `topLevelOnly`, indented items (notes under an item) are left out.
+ */
+export function listItems(body: string | null, topLevelOnly = false): string[] {
 	if (!body) return [];
 	const out: string[] = [];
 	for (const raw of body.split(/\r?\n/)) {
-		const m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+?)\s*$/.exec(raw);
-		if (m) out.push(m[1]);
+		const m = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+?)\s*$/.exec(raw);
+		if (m && !(topLevelOnly && m[1] !== "")) out.push(m[2]);
 	}
 	return out;
 }

@@ -45,7 +45,7 @@ export class FellowshipSettingTab extends PluginSettingTab {
 			);
 
 		if (s.exportIcs) {
-			new Setting(containerEl).setName("Calendar file path").addText((t) =>
+			new Setting(containerEl).setName("Calendar file path").setDesc("Vault path of the calendar file. The file at this path is replaced each time the board is refreshed. When the path does not end with .ics, .ics is added, so a note is never replaced.").addText((t) =>
 				t.setPlaceholder(DEFAULT_SETTINGS.icsPath).setValue(s.icsPath).onChange(async (v) => {
 					s.icsPath = normalizePath(v.trim() || DEFAULT_SETTINGS.icsPath);
 					await this.plugin.saveSettings();

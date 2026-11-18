@@ -282,7 +282,7 @@ export function mergeScreening(criteria: string[], profile: Profile, model: Map<
 		if (rule) return rule;
 		const m = model?.get(i + 1);
 		if (m) return { criterion, verdict: m.verdict, reason: m.reason, source: "model" };
-		return { criterion, verdict: "check", reason: model ? "the model gave no verdict" : "no rule applies; run with Ollama reachable for a model assessment", source: "none" };
+		return { criterion, verdict: "check", reason: model ? NO_VERDICT_REASONS[0] : NO_VERDICT_REASONS[1], source: "none" };
 	});
 }
 
@@ -295,10 +295,28 @@ export interface ScreeningRenderOptions {
 	dropped: number;
 }
 
+const NO_VERDICT_REASONS = ["the model gave no verdict", "no rule applies; run with Ollama reachable for a model assessment"];
+const SCREENED_LINE = /^_Screened \d{4}-\d{2}-\d{2} against \[\[[^\]]*\]\] using deterministic rules (?:only|and .+?)\. \d+ likely eligible, \d+ to check, \d+ not eligible\.(?: \d+ listed criteri(?:on was|a were) skipped because they do not appear in the call text\.)?_$/;
+const NO_CRITERIA_LINE = "_No criteria to screen. Add eligibility statements to the `eligibility` property (they must appear in the call text)._";
+
+/**
+ * Recognises the lines of `## Eligibility screen` that `renderScreening` wrote, so that Screen
+ * eligibility replaces those and keeps everything else in the section. The key of a verdict line
+ * is the quoted criterion. A verdict line the user added words to after the source mark no longer
+ * has the generated shape and is kept as the user's.
+ */
+export function screeningOwnLine(line: string): string | undefined {
+	if (SCREENED_LINE.test(line)) return "\u0000screened";
+	if (line === NO_CRITERIA_LINE) return "\u0000none";
+	const m = /^- \*\*(?:likely eligible|check|not eligible)\*\* — "([^"]*)" — (.*)$/.exec(line);
+	if (!m) return undefined;
+	return / _\((?:rule|model)\)_$/.test(m[2]) || NO_VERDICT_REASONS.includes(m[2]) ? m[1] : undefined;
+}
+
 export function renderScreening(results: Screening[], o: ScreeningRenderOptions): string {
 	const count = (v: Verdict) => results.filter((r) => r.verdict === v).length;
 	const lines = [`_Screened ${o.today} against [[${o.profilePath.replace(/\.md$/, "")}]] using ${o.model ? `deterministic rules and ${o.model}` : "deterministic rules only"}. ${count("likely eligible")} likely eligible, ${count("check")} to check, ${count("not eligible")} not eligible.${o.dropped ? ` ${o.dropped} listed criteri${o.dropped === 1 ? "on was" : "a were"} skipped because they do not appear in the call text.` : ""}_`, ""];
-	if (results.length === 0) lines.push("_No criteria to screen. Add eligibility statements to the `eligibility` property (they must appear in the call text)._");
+	if (results.length === 0) lines.push(NO_CRITERIA_LINE);
 	for (const r of results) lines.push(`- **${r.verdict}** — "${r.criterion.replace(/"/g, "'")}" — ${r.reason}${r.source === "rule" ? " _(rule)_" : r.source === "model" ? " _(model)_" : ""}`);
 	return lines.join("\n");
 }

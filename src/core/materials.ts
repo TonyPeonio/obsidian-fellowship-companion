@@ -118,6 +118,35 @@ export function renderMaterialsSection(matches: MaterialMatch[], materialsFolder
 	return lines.join("\n");
 }
 
+/** What follows the material's name on a line `renderMaterialsSection` writes. */
+const GENERATED_STATE = / — (?:\d+ of \d+ received|no recommenders named yet under Letters|\[\[[^\]]+\]\](?:, \[\[[^\]]+\]\])*)$/;
+const GENERATED_MISSING = /^(.+?) — missing: nothing in `[^`]*` matches (.+)$/;
+/** The line a fresh note has when the call lists no materials, and the one Check materials writes for an empty list. */
+const GENERATED_EMPTY = /^_No required materials (?:found|listed in the properties)\. Add them under `materials:` (?:in the properties and run Check materials|and run Check materials again)\._$/;
+
+/**
+ * Recognises the lines of `## Materials` that the plugin wrote, so that Check materials replaces
+ * those and keeps everything else in the section. A generated line is an unindented bullet that
+ * is either one of the `required` materials on its own (the list a fresh note starts with) or a
+ * name followed by a state exactly as `renderMaterialsSection` writes it (the older checkbox
+ * bullets included). The key is the material's name. A line the user changed no longer has
+ * that shape and is kept as the user's.
+ */
+export function materialsOwnLine(required: string[]): (line: string) => string | undefined {
+	const names = new Set(required);
+	return (line) => {
+		if (GENERATED_EMPTY.test(line)) return "\u0000empty";
+		const m = /^- (?:\[[ xX]\] )?(.+)$/.exec(line);
+		if (!m) return undefined;
+		if (names.has(m[1])) return m[1];
+		// The hint after "matches" is a function of the name, so words added after it are seen.
+		const missing = GENERATED_MISSING.exec(m[1]);
+		if (missing) return missing[2] === hintFor({ material: missing[1], category: materialCategory(missing[1]), files: [] }) ? missing[1] : undefined;
+		const state = GENERATED_STATE.exec(m[1]);
+		return state ? m[1].slice(0, state.index) : undefined;
+	};
+}
+
 function hintFor(m: MaterialMatch): string {
 	switch (m.category) {
 		case "cv":
@@ -143,7 +172,8 @@ export interface MaterialsChecklist {
 }
 
 /**
- * Ready and total items of a `## Materials` section body. An item is a bullet; it is ready when
+ * Ready and total items of a `## Materials` section body. An item is an unindented bullet (an
+ * indented bullet is a note under an item, not a material); it is ready when
  * it links to a file (`[[…]]`) or reports every expected letter received. A bare item (the list a
  * fresh note starts with), a `— missing:` item and one with no recommenders named are not ready.
  * Checkbox bullets written by 0.1.0 (`- [x]` ready, `- [ ]` not) are still understood.
@@ -153,7 +183,7 @@ export function materialsProgress(body: string | null): MaterialsChecklist {
 	let total = 0;
 	if (!body) return { ready, total };
 	for (const line of body.split(/\r?\n/)) {
-		const m = /^\s*[-*+]\s+(?:\[([ xX])\]\s+)?(\S.*)$/.exec(line);
+		const m = /^[-*+]\s+(?:\[([ xX])\]\s+)?(\S.*)$/.exec(line);
 		if (!m) continue;
 		total++;
 		if (m[1] !== undefined) {

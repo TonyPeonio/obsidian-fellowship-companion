@@ -4,6 +4,7 @@ import FellowshipCompanionPlugin from "../src/main";
 import { emptyModelCall, mergeCall } from "../src/core/call";
 import { extractCall } from "../src/core/extract";
 import { renderFellowshipNote } from "../src/core/note";
+import { sectionBody } from "../src/core/sections";
 import { ObsidianVault } from "../src/obsidian-vault";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { US_FELLOWSHIP } from "./fakes";
@@ -103,6 +104,77 @@ describe("Check materials writes only its own section", () => {
 		expect(after).toContain("- CV — missing");
 		expect(after).toContain(code);
 		expect(after).toContain(poem);
+	});
+});
+
+describe("Lines the user typed inside a section a command rewrites", () => {
+	const materials = (s: string) => sectionBody(s, "Materials")!;
+	const screen = (s: string) => sectionBody(s, "Eligibility screen")!;
+
+	it("Check materials keeps them, under the item they were typed below, and a third run changes nothing", async () => {
+		const { plugin, store, file } = harness({ [NOTE]: fellowshipNote() });
+		await plugin.checkMaterials(file(NOTE));
+		const first = store.get(NOTE)!;
+		const cv = first.split("\n").find((l) => l.startsWith("- CV — "))!;
+		const sub = "    - add the October preprint before sending";
+		const para = "Ask the registrar about the sealed copy.";
+		const own = "- Portfolio link (optional, they said)";
+		store.set(NOTE, first.replace(cv, `${cv}\n${sub}`).replace("\n\n## Letters", `\n${own}\n\n${para}\n\n## Letters`));
+		expect(materials(store.get(NOTE)!)).toContain(para);
+		await plugin.checkMaterials(file(NOTE));
+		const second = store.get(NOTE)!;
+		expect(materials(second)).toContain(`${cv}\n${sub}\n`);
+		expect(materials(second)).toContain(own);
+		expect(materials(second)).toContain(para);
+		expect(second.match(/^- CV — /gm)).toHaveLength(1);
+		await plugin.checkMaterials(file(NOTE));
+		expect(materials(store.get(NOTE)!)).toBe(materials(second));
+	});
+
+	it("Check materials writes the same section again when nothing was typed in it", async () => {
+		const { plugin, store, file } = harness({ [NOTE]: fellowshipNote() });
+		await plugin.checkMaterials(file(NOTE));
+		const first = store.get(NOTE)!;
+		await plugin.checkMaterials(file(NOTE));
+		const second = store.get(NOTE)!;
+		expect(materials(second)).toBe(materials(first));
+		// Only the second Timeline line is new.
+		expect(second.replace(/\n- \d{4}-\d{2}-\d{2} — materials checked: 0 of 5 ready(?=\n\n## Notes)/, "")).toBe(first);
+	});
+
+	it("Check materials with no materials property keeps a bullet the user wrote out and does not multiply it", async () => {
+		const note = fellowshipNote()
+			.replace(/\nmaterials:\n(?: {2}- .*\n)+/, "\nmaterials: []\n")
+			.replace(/## Materials\n\n[\s\S]*?\n\n## Letters/, "## Materials\n\n- CV\n    - two pages at most\n- Portfolio — the link is on my site\n\n## Letters");
+		const { plugin, store, file } = harness({ [NOTE]: note });
+		await plugin.checkMaterials(file(NOTE));
+		const first = materials(store.get(NOTE)!);
+		expect(first).toContain("    - two pages at most");
+		expect(first).toContain("- Portfolio — the link is on my site");
+		expect(first.match(/^- CV — missing/gm)).toHaveLength(1);
+		expect(first).not.toContain("- two pages at most — missing");
+		await plugin.checkMaterials(file(NOTE));
+		await plugin.checkMaterials(file(NOTE));
+		expect(materials(store.get(NOTE)!)).toBe(first);
+	});
+
+	it("Screen eligibility keeps them, and a third run changes nothing", async () => {
+		const { plugin, store, file } = harness({ [NOTE]: fellowshipNote(), "Profile.md": PROFILE });
+		await plugin.screenEligibility(file(NOTE));
+		const first = store.get(NOTE)!;
+		const verdict = screen(first).split("\n").find((l) => l.startsWith("- **"))!;
+		const sub = "    - emailed the office on 9 Nov: permanent residents count";
+		const para = "I think the GPA line means the last two years only.";
+		store.set(NOTE, first.replace(verdict, `${verdict}\n${sub}`).replace(/\s*$/, `\n\n${para}\n`));
+		expect(screen(store.get(NOTE)!)).toContain(para);
+		await plugin.screenEligibility(file(NOTE));
+		const second = store.get(NOTE)!;
+		expect(screen(second)).toContain(`${verdict}\n${sub}\n`);
+		expect(screen(second)).toContain(para);
+		expect(second.match(/_Screened /g)).toHaveLength(1);
+		expect(second.split("\n").filter((l) => l === verdict)).toHaveLength(1);
+		await plugin.screenEligibility(file(NOTE));
+		expect(screen(store.get(NOTE)!)).toBe(screen(second));
 	});
 });
 
