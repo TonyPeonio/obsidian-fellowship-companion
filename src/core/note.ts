@@ -236,7 +236,9 @@ export function setLetterDate(content: string, recommender: string, field: "aske
 		if (!row || row[0].toLowerCase() !== recommender.trim().toLowerCase()) continue;
 		const r: LetterRow = { recommender: row[0], askedOn: row[1] ?? "", receivedOn: row[2] ?? "" };
 		r[field] = date;
-		lines[i] = `| ${cell(r.recommender)} | ${r.askedOn} | ${r.receivedOn} |`;
+		// Cells after the third belong to a column the user added; they are written back as read.
+		const extra = row.slice(3).map((c) => ` ${cell(c)} |`).join("");
+		lines[i] = `| ${cell(r.recommender)} | ${r.askedOn} | ${r.receivedOn} |${extra}`;
 		return lines.join("\n");
 	}
 	return content;

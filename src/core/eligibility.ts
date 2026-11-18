@@ -218,7 +218,8 @@ export function precheck(criterion: string, profile: Profile): Screening | null 
 function normal(s: string): string {
 	return s
 		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, " ")
+		// Letters and digits of any script: a call in Cyrillic, Greek or Chinese must not reduce to nothing.
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.trim();
 }
 

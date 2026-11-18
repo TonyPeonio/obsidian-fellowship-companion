@@ -3,9 +3,17 @@
 export class Plugin {}
 export class ItemView {}
 export class Modal {}
+export class SuggestModal {}
 export class PluginSettingTab {}
 export class Setting {}
-export class Notice {}
+/** Records every message so a test can read what the user would have been told. */
+export class Notice {
+	static messages: string[] = [];
+	constructor(message = "") {
+		Notice.messages.push(String(message));
+	}
+	hide(): void {}
+}
 export class TFile {}
 export class TFolder {}
 export class MarkdownView {}

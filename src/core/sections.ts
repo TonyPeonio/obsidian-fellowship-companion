@@ -29,9 +29,14 @@ export function findSections(lines: string[]): Section[] {
 			continue;
 		}
 		if (fence) continue;
+		// A top-level `# ` heading is not part of the `## ` section above it: it ends that section.
+		if (/^# \S/.test(line)) {
+			if (out.length && out[out.length - 1].end === lines.length) out[out.length - 1].end = i;
+			continue;
+		}
 		const h = /^## (.+?)\s*$/.exec(line);
 		if (!h) continue;
-		if (out.length) out[out.length - 1].end = i;
+		if (out.length && out[out.length - 1].end === lines.length) out[out.length - 1].end = i;
 		out.push({ heading: h[1], start: i, end: lines.length });
 	}
 	return out;
@@ -55,9 +60,11 @@ export function upsertSection(content: string, heading: string, body: string): s
 		return `${trimmed}\n\n${block.join("\n")}`;
 	}
 	const s = sections[idx];
+	// Only the lines of this section are replaced; the text before and after it is kept as it is,
+	// blank lines included (they may be inside the user's own code blocks).
 	const after = lines.slice(s.end);
 	const before = lines.slice(0, s.start);
-	return [...before, ...block, ...(after.length && after[0].trim() !== "" ? [""] : []), ...after].join("\n").replace(/\n{3,}/g, "\n\n");
+	return [...before, ...block, ...after].join("\n");
 }
 
 /** Appends `line` to the end of `## heading`'s list (creating the section at the end when missing). */

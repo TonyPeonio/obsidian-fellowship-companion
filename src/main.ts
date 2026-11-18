@@ -4,6 +4,7 @@ import { emptyModelCall, extractionSystemPrompt, extractionUserMessage, mergeCal
 import { today } from "./core/dates";
 import { groundedCriteria, mergeScreening, parseProfile, parseScreening, renderScreening, screeningSystemPrompt, screeningUserMessage } from "./core/eligibility";
 import { extractCall, splitSentences } from "./core/extract";
+import { parseFrontmatter } from "./core/frontmatter";
 import { renderIcs } from "./core/ics";
 import { guidanceSystemPrompt, guidanceUserMessage, letterFileName, lettersGuidance, parseGuidance, renderLetterRequest } from "./core/letters";
 import { materialCategory, matchMaterials, renderMaterialsSection } from "./core/materials";
@@ -129,11 +130,21 @@ export default class FellowshipCompanionPlugin extends Plugin {
 		const date = today();
 		const path = normalizePath(`${this.settings.fellowshipsFolder}/${BOARD_FILE}`);
 		try {
+			// The board is rewritten whole, so only a note this plugin wrote (or an empty one) is replaced.
+			if (this.vault.exists(path)) {
+				const existing = await this.vault.read(path);
+				if (existing.trim() !== "" && parseFrontmatter(existing).data.source !== "board") {
+					new Notice(`${path} already exists and is not a board written by Fellowship Companion, so it was left as it is. Rename or move that note, then run "Open the board" again.`, 12000);
+					return;
+				}
+			}
 			const records = await loadFellowships(this.vault, this.settings.fellowshipsFolder);
 			await writeNote(this.vault, path, renderBoard(records, date));
 			let extra = "";
 			if (this.settings.exportIcs) {
-				const icsPath = normalizePath(this.settings.icsPath);
+				// The export replaces the file at its path, so the path is always an .ics file, never a note.
+				let icsPath = normalizePath(this.settings.icsPath);
+				if (!/\.ics$/i.test(icsPath)) icsPath += ".ics";
 				await writeNote(this.vault, icsPath, renderIcs(records, date, new Date()));
 				extra = ` Deadlines exported to ${icsPath}.`;
 			}
